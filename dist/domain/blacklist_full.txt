@@ -24171,6 +24171,7 @@ openaiassets.blob.core.windows.net
 openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net
 openaicom.imgix.net
 openaicomproductionae4b.blob.core.windows.net
+openaimerge.com
 openallweb.com
 openamt.com
 openapi-quote.longbridge.cn
@@ -28157,6 +28158,7 @@ search.xxx
 search.yahoo.co.jp
 search25.ac.uk
 searchapi.culture.tw
+searchgpt.com
 searchlightpictures.com
 searchtruth.com
 searx.me
