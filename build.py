@@ -7,6 +7,7 @@ import base64
 import re
 import shutil
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -63,14 +64,26 @@ MARKER_CHARS = str.maketrans("", "", "!%&()*@")
 
 
 ## Function
-# Download one URL, return decoded text (empty string on failure, like curl -s)
+# Download one URL, return decoded text. Retries transient failures
+# (e.g. raw CDN 503s), then raises instead of returning "": a silently
+# empty source once produced an empty GFW list that was committed and
+# broke AdGuard Home downstream (2026-12-26). Failing the run keeps
+# yesterday's committed files in place.
 def download(url):
-    try:
-        request = Request(url, headers={"User-Agent": "curl/8"})
-        with urlopen(request, timeout=15) as response:
-            return response.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+    last_error = None
+    for delay in (0, 2, 5):
+        if delay:
+            time.sleep(delay)
+        try:
+            request = Request(url, headers={"User-Agent": "curl/8"})
+            with urlopen(request, timeout=15) as response:
+                text = response.read().decode("utf-8", errors="replace")
+            if text.strip():
+                return text
+            last_error = "empty response"
+        except OSError as error:
+            last_error = error
+    raise RuntimeError(f"download failed after retries: {url} ({last_error})")
 
 
 # Fetch all URLs in parallel and concatenate (raw append, like curl >> file)
@@ -334,6 +347,16 @@ def output_data(data):
 ## Process
 def main():
     data = analyse_data(*get_data())
+    # Backstop: never publish a degenerate list (e.g. a source that
+    # returned an error page with HTTP 200). Real lists hold tens of
+    # thousands of domains; anything near-empty means a fetch went
+    # wrong, and failing keeps yesterday's files in place.
+    cnacc_data, gfwlist_data = data[0], data[1]
+    if len(cnacc_data) < 1000 or len(gfwlist_data) < 1000:
+        sys.exit(
+            f"refusing to publish degenerate lists: "
+            f"cnacc={len(cnacc_data)} gfwlist={len(gfwlist_data)} domains"
+        )
     output_data(data)
 
 
